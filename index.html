@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b6e6a"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"></head><body>
+<title>LA dose calculator</title>
+<meta name="claude:search" content="Local anaesthetic maximum dose calculator. Enter patient weight to see maximum mg and mL of lidocaine, bupivacaine, levobupivacaine, ropivacaine and prilocaine, with and without adrenaline, plus lipid rescue dosing for toxicity.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: single phone column: weight, options, one row per drug, then toxicity */
+:root{--bg:#eef3f4;--card:#fff;--fg:#10262b;--mute:#52686d;--line:#cbd9dc;--accent:#0b6e6a;--on:#fff;--danger:#a8231c;--dbg:#fdeceb;--body:system-ui,-apple-system,Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1618;--card:#142326;--fg:#e4eff0;--mute:#97adb1;--line:#2b4248;--accent:#4cc3b8;--on:#06201e;--danger:#ff8b82;--dbg:#33181a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c1618;--card:#142326;--fg:#e4eff0;--mute:#97adb1;--line:#2b4248;--accent:#4cc3b8;--on:#06201e;--danger:#ff8b82;--dbg:#33181a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 var(--body);font-variant-numeric:tabular-nums}
+main{max-width:460px;margin:auto;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:12px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px;min-width:0}
+label{font-size:13px;color:var(--mute)}
+input,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;min-width:0}
+#wt{font-size:34px;font-weight:700;text-align:center;border:2px solid var(--accent)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent);color:var(--on);font-weight:600}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mg{font-size:26px;font-weight:700;color:var(--accent)}
+.ml{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px}
+.ml div{border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center}
+.ml b{display:block;font-size:19px}
+small{color:var(--mute)}
+.warn{background:var(--dbg);color:var(--danger);border-radius:8px;padding:9px;font-weight:600}
+details summary{cursor:pointer;font-weight:600}
+ol{margin:0;padding-left:20px;display:grid;gap:4px}
+.three{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px}
+</style>
+<main>
+<h1>LA dose calculator</h1>
+<div class="box">
+<label for="wt">Patient weight (kg)</label>
+<input id="wt" type="number" inputmode="decimal" min="1" max="250" step="any" placeholder="kg">
+<div class="seg" role="group" aria-label="Adrenaline">
+<button type="button" id="plain" aria-pressed="true">Plain</button>
+<button type="button" id="adr" aria-pressed="false">With adrenaline</button>
+</div>
+<div id="note" class="warn" hidden></div>
+</div>
+<details class="box">
+<summary>Already injected some LA? (mixing drugs)</summary>
+<div class="three">
+<div><label for="pd">Drug</label><select id="pd"></select></div>
+<div><label for="pc">%</label><select id="pc"></select></div>
+<div><label for="pv">mL</label><input id="pv" type="number" inputmode="decimal" min="0" step="any"></div>
+</div>
+<small id="used">Enter the volume to see what is left for every drug.</small>
+</details>
+<div id="out" style="display:grid;gap:12px" aria-live="polite"></div>
+<details class="box">
+<summary>Toxicity (LAST): what to do</summary>
+<small>Signs: perioral numbness, metallic taste, tinnitus, agitation, seizures, loss of consciousness, arrhythmia, arrest.</small>
+<ol>
+<li>Stop injecting. Call for help.</li>
+<li>Airway, 100% oxygen, IV access. CPR if arrested.</li>
+<li>Control seizures with a benzodiazepine.</li>
+<li>20% lipid emulsion bolus <b id="bol">1.5 mL/kg</b> over 1 min.</li>
+<li>Start infusion <b id="inf">15 mL/kg/h</b>.</li>
+<li>If unstable: up to 2 more boluses, 5 min apart, and double infusion to <b id="inf2">30 mL/kg/h</b>.</li>
+<li>Do not exceed <b id="mx">12 mL/kg</b> total.</li>
+</ol>
+<small>Regimen: AAGBI. Propofol is not a substitute for lipid.</small>
+</details>
+<div class="box"><small>For study and as a cross-check. Limits differ between references, so confirm with your hospital protocol or the drug leaflet. Reduce the dose for the elderly, frail, pregnant, infants and liver or heart disease. Toxicity can occur below the maximum, especially with intravascular injection. Aspirate and inject in increments.</small></div>
+</main>
+<script>
+// mg/kg and absolute ceiling in mg: [plain, with adrenaline]
+const D=[
+{n:"Lidocaine",k:[3,7],c:[200,500],p:[1,2]},
+{n:"Bupivacaine",k:[2,2],c:[150,150],p:[0.25,0.5]},
+{n:"Levobupivacaine",k:[2,2],c:[150,150],p:[0.25,0.5,0.75]},
+{n:"Ropivacaine",k:[3,3],c:[200,200],p:[0.2,0.75,1]},
+{n:"Prilocaine",k:[6,9],c:[400,600],p:[0.5,1,2]}];
+const $=id=>document.getElementById(id);let a=0;
+const max=(d,w)=>Math.min(d.k[a]*w,d.c[a]);
+const down=x=>Math.floor(x*10+1e-6)/10;
+D.forEach((d,i)=>$("pd").add(new Option(d.n,i)));
+function concs(){const s=$("pc");s.length=0;D[$("pd").value].p.forEach(p=>s.add(new Option(p+"%",p)))}
+function draw(){
+ const w=parseFloat($("wt").value),ok=w>0&&w<=250;
+ const note=$("note");
+ let m="";
+ if($("wt").value&&!ok)m="Enter a weight between 1 and 250 kg.";
+ else if(ok&&w<15)m="Small child: check a paediatric protocol. Under 6 months, halve the dose.";
+ note.textContent=m;note.hidden=!m;
+ const pv=Math.max(parseFloat($("pv").value)||0,0),pm=pv*$("pc").value*10;
+ const frac=ok&&pm?pm/max(D[$("pd").value],w):0,left=Math.max(1-frac,0);
+ $("used").textContent=frac?`Given ${down(pm)} mg = ${Math.round(frac*100)}% of the maximum. Figures below show what is left.`:"Enter the volume to see what is left for every drug.";
+ $("out").innerHTML=(frac>=1?'<div class="warn">Maximum reached or exceeded. Give no more local anaesthetic and watch for toxicity.</div>':"")+D.map(d=>{
+  const mg=ok?down(max(d,w)*left):null;
+  const cap=ok&&d.k[a]*w>d.c[a];
+  return `<section class="box"><div class="row"><h2>${d.n}</h2><span class="mg">${ok?mg+" mg":"– mg"}</span></div>
+  <small>${d.k[a]} mg/kg, ceiling ${d.c[a]} mg${cap?" (ceiling applied)":""}${a&&d.k[0]===d.k[1]?". Adrenaline does not raise the limit":""}</small>
+  <div class="ml">${d.p.map(p=>`<div><small>${p}%</small><b>${ok?down(mg/(p*10))+" mL":"–"}</b></div>`).join("")}</div></section>`}).join("");
+ const f=(x,u,t)=>ok?Math.round(x*w)+" "+u:t;
+ $("bol").textContent=f(1.5,"mL","1.5 mL/kg");$("inf").textContent=f(15,"mL/h","15 mL/kg/h");
+ $("inf2").textContent=f(30,"mL/h","30 mL/kg/h");$("mx").textContent=f(12,"mL","12 mL/kg");
+}
+["plain","adr"].forEach((id,i)=>$(id).onclick=()=>{a=i;$("plain").setAttribute("aria-pressed",!i);$("adr").setAttribute("aria-pressed",!!i);draw()});
+$("pd").onchange=()=>{concs();draw()};
+["wt","pv"].forEach(id=>$(id).oninput=draw);$("pc").onchange=draw;
+concs();draw();
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script>
+</body></html>
